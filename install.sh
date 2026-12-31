@@ -4,6 +4,7 @@ set -Eeuo pipefail
 APP_NAME='linuxmint-postinstall-ui'
 IMAGE_NAME='localhost/linuxmint-postinstall:local'
 PORT='8765'
+BIND_ADDRESS="${MINTPOSTINSTALL_BIND_ADDRESS:-127.0.0.1}"
 PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/linuxmint-postinstall"
 SELECTION_FILE="$STATE_DIR/selections.json"
@@ -22,6 +23,10 @@ esac
 [[ "$(uname -m)" == x86_64 || "$(uname -m)" == aarch64 ]] || die "arquitetura nao suportada: $(uname -m)."
 command -v sudo >/dev/null || die 'sudo nao foi encontrado.'
 command -v python3 >/dev/null || die 'python3 nao foi encontrado no Linux Mint.'
+case "$BIND_ADDRESS" in
+  127.0.0.1|0.0.0.0) ;;
+  *) die 'MINTPOSTINSTALL_BIND_ADDRESS aceita apenas 127.0.0.1 ou 0.0.0.0.' ;;
+esac
 
 if ! command -v podman >/dev/null; then
   log 'Instalando Podman pelo APT (runtime rootless, sem Docker).'
@@ -53,7 +58,7 @@ log "Iniciando a interface em http://127.0.0.1:$PORT (somente loopback)."
 podman rm --force "$APP_NAME" >/dev/null 2>&1 || true
 podman run --detach --rm \
   --name "$APP_NAME" \
-  --publish "127.0.0.1:$PORT:8080" \
+  --publish "$BIND_ADDRESS:$PORT:8080" \
   --volume "$STATE_DIR:/data:rw" \
   --read-only \
   --tmpfs /tmp:rw,noexec,nosuid,size=16m \
@@ -63,7 +68,9 @@ podman run --detach --rm \
   --memory=128m \
   "$IMAGE_NAME" >/dev/null
 
-xdg-open "http://127.0.0.1:$PORT" >/dev/null 2>&1 || true
+if [[ "${MINTPOSTINSTALL_OPEN_BROWSER:-1}" == 1 ]]; then
+  xdg-open "http://127.0.0.1:$PORT" >/dev/null 2>&1 || true
+fi
 printf 'A interface abriu no navegador. Marque as tarefas e clique em “Salvar seleções”.\n'
 printf 'Pressione Ctrl+C aqui para cancelar.\n'
 while [[ ! -s "$SELECTION_FILE" ]]; do

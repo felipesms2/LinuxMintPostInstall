@@ -23,6 +23,8 @@ O script aceita Linux Mint em `x86_64` ou `aarch64`. A interface fica em `http:/
 
 A imagem usa Fedora Minimal 45 e instala Python dentro do container. O build usa o registro público Quay e uma configuração temporária de autenticação vazia, para não aproveitar credenciais locais antigas de Docker Hub. A interface não envia telemetria.
 
+Por padrão, a interface só escuta em `127.0.0.1`. Para acessá-la por uma porta encaminhada de uma VM temporária, use `MINTPOSTINSTALL_BIND_ADDRESS=0.0.0.0 MINTPOSTINSTALL_OPEN_BROWSER=0 ./install.sh` e encaminhe a porta TCP 8765 do host para a porta 8765 da VM. O bind em `0.0.0.0` deve ficar restrito à rede NAT da VM.
+
 ## Tarefas disponíveis
 
 - Atualizações do sistema (`apt-get upgrade`)
