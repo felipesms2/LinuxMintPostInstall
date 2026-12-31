@@ -26,6 +26,14 @@ ALLOWED_IDS = {
     "ssh-client.package",
     "ssh-server.package",
     "ssh-server.enable",
+    "media.vlc",
+    "media.mpv",
+    "copyq.package",
+    "docker.engine",
+    "docker.compose",
+    "gnome.xorg",
+    "media.ffmpeg",
+    "python.venv",
 }
 
 

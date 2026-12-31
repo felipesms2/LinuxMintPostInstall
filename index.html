@@ -50,6 +50,8 @@
       <button type="button" data-action="all">Marcar todas</button>
       <button type="button" data-action="none">Desmarcar todas</button>
       <button type="button" data-action="invert">Inverter seleção</button>
+      <button type="button" data-expand="all">Expandir todas</button>
+      <button type="button" data-expand="none">Recolher todas</button>
     </div>
     <div class="options">
       <article class="option" data-task="upgrade">
@@ -141,6 +143,59 @@
           <li><label class="suboption-label"><input class="suboption" type="checkbox" value="ssh-server.enable">Habilitar e iniciar o serviço (instala o servidor se necessário)</label></li>
         </ul><small>O serviço aceita conexões remotas. Revise a autenticação antes de expor à internet.</small></details>
       </article>
+      <article class="option" data-task="media">
+        <div class="option-main">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/></svg></span>
+          <input class="task-toggle" id="task-media" type="checkbox">
+          <label class="option-title" for="task-media"><strong>Reprodutores de mídia</strong><small>Escolha VLC, MPV ou os dois.</small></label>
+        </div>
+        <details><summary>Ver e escolher pacotes</summary><ul>
+          <li><label class="suboption-label"><input class="suboption" type="checkbox" value="media.vlc">VLC</label></li>
+          <li><label class="suboption-label"><input class="suboption" type="checkbox" value="media.mpv">MPV</label></li>
+          <li><label class="suboption-label"><input class="suboption" type="checkbox" value="media.ffmpeg">FFmpeg (ferramentas de áudio e vídeo)</label></li>
+        </ul></details>
+      </article>
+      <article class="option" data-task="copyq">
+        <div class="option-main">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="7" width="12" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/><path d="M12 12h4m-4 4h4"/></svg></span>
+          <input class="task-toggle" id="task-copyq" type="checkbox">
+          <label class="option-title" for="task-copyq"><strong>CopyQ</strong><small>Gerenciador de histórico da área de transferência.</small></label>
+        </div>
+        <details><summary>Ver e escolher pacote</summary><ul>
+          <li><label class="suboption-label"><input class="suboption" type="checkbox" value="copyq.package">CopyQ</label></li>
+        </ul></details>
+      </article>
+      <article class="option" data-task="docker">
+        <div class="option-main">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 13h2v2H3zm4 0h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2zm-8-4h2v2H7zm4 0h2v2h-2zm-4-4h2v2H7zm4 0h2v2h-2zm9 8c-.5 3.4-2.8 5-6.7 5H7.5A4.5 4.5 0 0 1 3 15h13c2.6 0 4.2-1 5-2z"/></svg></span>
+          <input class="task-toggle" id="task-docker" type="checkbox">
+          <label class="option-title" for="task-docker"><strong>Docker Engine e Compose</strong><small>Docker Engine e o plugin `docker compose`.</small></label>
+        </div>
+        <details><summary>Ver e escolher componentes</summary><ul>
+          <li><label class="suboption-label"><input class="suboption" type="checkbox" value="docker.engine">Docker Engine (`docker.io`, inicia um serviço do sistema)</label></li>
+          <li><label class="suboption-label"><input class="suboption" type="checkbox" value="docker.compose">Plugin Compose v2 (`docker compose`, instala o Engine se necessário)</label></li>
+        </ul></details>
+      </article>
+      <article class="option" data-task="gnome">
+        <div class="option-main">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 8h10m-10 4h6"/></svg></span>
+          <input class="task-toggle" id="task-gnome" type="checkbox">
+          <label class="option-title" for="task-gnome"><strong>GNOME on Xorg (X11)</strong><small>Usa GNOME on Xorg como sessão padrão no próximo login.</small></label>
+        </div>
+        <details><summary>Ver e escolher configuração</summary><ul>
+          <li><label class="suboption-label"><input class="suboption" type="checkbox" value="gnome.xorg">Instalar GNOME on Xorg e definir como sessão padrão deste usuário</label></li>
+        </ul><small>Registra GNOME on Xorg como sessão padrão deste usuário. Wayland continua disponível na tela de login; a mudança vale no próximo login.</small></details>
+      </article>
+      <article class="option" data-task="python">
+        <div class="option-main">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3c-4 0-4 2-4 4v2h8v2H6c-2 0-3 2-3 4s1 4 3 4h2v-3c0-2 1-3 3-3h4c2 0 3-1 3-3V7c0-3-2-4-6-4Z"/><path d="M12 21c4 0 4-2 4-4v-2H8v-2h10c2 0 3-2 3-4s-1-4-3-4h-2v3c0 2-1 3-3 3H9c-2 0-3 1-3 3v3c0 3 2 4 6 4Z"/><circle cx="10" cy="6" r=".6"/><circle cx="14" cy="18" r=".6"/></svg></span>
+          <input class="task-toggle" id="task-python" type="checkbox">
+          <label class="option-title" for="task-python"><strong>Python virtualenv</strong><small>Cria ambientes isolados com <code>python -m venv</code>.</small></label>
+        </div>
+        <details><summary>Ver e escolher pacote</summary><ul>
+          <li><label class="suboption-label"><input class="suboption" type="checkbox" value="python.venv">python3-venv</label></li>
+        </ul></details>
+      </article>
     </div>
     <button id="save" type="submit">Salvar seleções</button>
     <div id="status" role="status" aria-live="polite"></div>
@@ -182,6 +237,10 @@ form.querySelectorAll('[data-action]').forEach(button => button.addEventListener
     if (action === 'invert') box.checked = !box.checked;
   });
   syncAllTasks();
+}));
+form.querySelectorAll('[data-expand]').forEach(button => button.addEventListener('click', () => {
+  const open = button.dataset.expand === 'all';
+  form.querySelectorAll('details').forEach(details => { details.open = open; });
 }));
 
 form.addEventListener('submit', async event => {

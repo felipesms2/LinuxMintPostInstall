@@ -81,6 +81,8 @@ allowed = {
     "codecs.mint-meta", "flatpak.package", "flatpak.flathub",
     "tray.package", "tray.enable", "zsh.package", "zsh.oh-my-zsh", "zsh.default-shell",
     "ssh-client.package", "ssh-server.package", "ssh-server.enable",
+    "media.vlc", "media.mpv", "media.ffmpeg", "copyq.package", "docker.engine", "docker.compose",
+    "gnome.xorg", "python.venv",
 }
 try:
     payload = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -131,6 +133,14 @@ for selection in "${selections[@]}"; do
     ssh-client.package) printf '  - openssh-client\n' ;;
     ssh-server.package) printf '  - openssh-server\n' ;;
     ssh-server.enable) printf '  - Habilitar e iniciar o servico SSH\n' ;;
+    media.vlc) printf '  - VLC\n' ;;
+    media.mpv) printf '  - MPV\n' ;;
+    media.ffmpeg) printf '  - FFmpeg\n' ;;
+    copyq.package) printf '  - CopyQ\n' ;;
+    docker.engine) printf '  - Docker Engine (docker.io)\n' ;;
+    docker.compose) printf '  - Docker Compose v2 (docker compose)\n' ;;
+    gnome.xorg) printf '  - GNOME on Xorg como sessao padrao\n' ;;
+    python.venv) printf '  - python3-venv\n' ;;
   esac
 done
 read -r -p 'Executar estas subopcoes no host? [s/N] ' answer
@@ -145,6 +155,11 @@ add_apt_package() {
     apt_packages+=("$package")
   fi
 }
+package_is_installed() {
+  local status
+  status="$(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null || true)"
+  [[ "$status" == installed ]]
+}
 for selection in "${selections[@]}"; do
   case "$selection" in
     essentials.git) add_apt_package git ;;
@@ -158,6 +173,24 @@ for selection in "${selections[@]}"; do
     zsh.oh-my-zsh) add_apt_package zsh; add_apt_package git ;;
     ssh-client.package) add_apt_package openssh-client ;;
     ssh-server.package|ssh-server.enable) add_apt_package openssh-server ;;
+    media.vlc) add_apt_package vlc ;;
+    media.mpv) add_apt_package mpv ;;
+    media.ffmpeg) add_apt_package ffmpeg ;;
+    copyq.package) add_apt_package copyq ;;
+    docker.engine) add_apt_package docker.io ;;
+    docker.compose)
+      add_apt_package docker.io
+      if ! package_is_installed docker-compose-v2 && ! package_is_installed docker-compose-plugin; then
+        add_apt_package docker-compose-v2
+      fi
+      ;;
+    gnome.xorg)
+      add_apt_package gnome-session
+      add_apt_package gnome-shell
+      add_apt_package accountsservice
+      add_apt_package xserver-xorg-core
+      ;;
+    python.venv) add_apt_package python3-venv ;;
   esac
 done
 
@@ -210,6 +243,65 @@ if has_selection tray.enable; then
   else
     printf 'Pacote instalado. A extensao so vale para uma sessao GNOME; habilite ubuntu-appindicators@ubuntu.com nela.\n'
   fi
+fi
+
+if has_selection gnome.xorg; then
+  [[ -f /usr/share/xsessions/gnome-xorg.desktop ]] || die 'a sessao GNOME on Xorg nao apareceu em /usr/share/xsessions/gnome-xorg.desktop.'
+  login_user="$(id -un)"
+  sudo python3 - "$login_user" <<'PY'
+from pathlib import Path
+import os
+import re
+import stat
+import sys
+import tempfile
+
+username = sys.argv[1]
+if not re.fullmatch(r"[a-z_][a-z0-9_-]*[$]?", username):
+    raise SystemExit("Nome de usuario invalido para AccountsService.")
+path = Path("/var/lib/AccountsService/users") / username
+path.parent.mkdir(parents=True, exist_ok=True)
+try:
+    original = path.read_text(encoding="utf-8")
+    mode = stat.S_IMODE(path.stat().st_mode)
+except FileNotFoundError:
+    original = ""
+    mode = 0o644
+lines = original.splitlines()
+section_start = next((i for i, line in enumerate(lines) if line.strip() == "[User]"), None)
+if section_start is None:
+    if lines and lines[-1] != "":
+        lines.append("")
+    lines.extend(["[User]", "XSession=gnome-xorg"])
+else:
+    section_end = next((i for i in range(section_start + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines))
+    section = lines[section_start:section_end]
+    updated = []
+    written = False
+    for line in section:
+        if re.match(r"^\s*XSession\s*=", line):
+            if not written:
+                updated.append("XSession=gnome-xorg")
+                written = True
+        else:
+            updated.append(line)
+    if not written:
+        updated.insert(1, "XSession=gnome-xorg")
+    lines[section_start:section_end] = updated
+fd, temporary = tempfile.mkstemp(prefix=".accountsservice-", dir=path.parent)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as target:
+        target.write("\n".join(lines) + "\n")
+        target.flush()
+        os.fsync(target.fileno())
+    os.chmod(temporary, mode)
+    os.chown(temporary, 0, 0)
+    os.replace(temporary, path)
+finally:
+    if os.path.exists(temporary):
+        os.unlink(temporary)
+PY
+  printf 'GNOME on Xorg ficou como sessao padrao para %s no proximo login.\n' "$login_user"
 fi
 
 log 'Concluido.'
