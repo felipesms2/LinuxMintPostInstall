@@ -105,6 +105,9 @@ for selection in "${selections[@]}"; do
     codecs) printf '  - Codecs multimidia do Mint\n' ;;
     flatpak) printf '  - Flatpak e Flathub para este usuario\n' ;;
     tray-icons) printf '  - Suporte AppIndicator para GNOME\n' ;;
+    zsh) printf '  - Zsh, Oh My Zsh e configuracao do shell\n' ;;
+    ssh-client) printf '  - Cliente OpenSSH\n' ;;
+    ssh-server) printf '  - Servidor OpenSSH habilitado para conexoes recebidas\n' ;;
   esac
 done
 read -r -p 'Executar estas tarefas no host? [s/N] ' answer
@@ -117,6 +120,9 @@ for selection in "${selections[@]}"; do
     codecs) apt_packages+=(mint-meta-codecs) ;;
     flatpak) apt_packages+=(flatpak) ;;
     tray-icons) apt_packages+=(gnome-shell-extension-appindicator) ;;
+    zsh) apt_packages+=(git zsh) ;;
+    ssh-client) apt_packages+=(openssh-client) ;;
+    ssh-server) apt_packages+=(openssh-server) ;;
   esac
 done
 if ((${#apt_packages[@]} > 0)); then
@@ -135,6 +141,27 @@ for selection in "${selections[@]}"; do
     flatpak)
       log 'Adicionando Flathub no escopo do usuario.'
       flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+      ;;
+    zsh)
+      log 'Configurando Zsh e Oh My Zsh.'
+      if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
+        GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone --depth=1 https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh"
+      fi
+      if [[ ! -f "$HOME/.zshrc" ]] || ! grep -Fq 'oh-my-zsh.sh' "$HOME/.zshrc"; then
+        if [[ -f "$HOME/.zshrc" ]]; then
+          backup="$HOME/.zshrc.pre-linuxmint-postinstall.$(date +%Y%m%d%H%M%S)"
+          cp -a "$HOME/.zshrc" "$backup"
+          printf 'Configuracao anterior preservada em %s\n' "$backup"
+        fi
+        cp "$HOME/.oh-my-zsh/templates/zshrc.zsh-template" "$HOME/.zshrc"
+      fi
+      zsh_path="$(command -v zsh)"
+      chsh -s "$zsh_path" || printf 'Zsh foi instalado; nao consegui alterar o shell padrao. Rode: chsh -s %s\n' "$zsh_path"
+      printf 'Zsh sera usado como shell padrao no proximo login.\n'
+      ;;
+    ssh-server)
+      log 'Habilitando o servidor OpenSSH para iniciar junto com o sistema.'
+      sudo systemctl enable --now ssh
       ;;
     tray-icons)
       if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] && command -v gnome-extensions >/dev/null; then

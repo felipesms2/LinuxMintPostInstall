@@ -16,6 +16,7 @@ O script aceita Linux Mint em `x86_64` ou `aarch64`. A interface fica em `http:/
 
 - **Podman rootless** roda o container da interface; Docker Engine e Docker Desktop não são instalados.
 - **Python `http.server`** atende a página e recebe apenas os identificadores das opções predefinidas.
+- A página inicia com as tarefas marcadas, mostra detalhes expansíveis e oferece marcar todas, desmarcar todas e inverter a seleção.
 - O container não recebe o socket do Podman, não executa comandos de instalação e não tem acesso à rede do host além da porta local publicada.
 - O instalador no host valida a seleção, mostra um resumo e pede confirmação antes de chamar o APT ou o Flatpak.
 - O container é removido ao sair do script. A imagem fica no armazenamento local do Podman para a próxima execução. Remova com `podman rmi localhost/linuxmint-postinstall:local`.
@@ -29,8 +30,11 @@ A imagem usa Fedora Minimal 45 e instala Python dentro do container. O build usa
 - Codecs multimídia do Mint (`mint-meta-codecs`)
 - Flatpak e o repositório Flathub no escopo do usuário
 - Suporte AppIndicator para GNOME
+- Zsh, Oh My Zsh e Zsh como shell padrão; um `.zshrc` existente ganha backup datado antes de ser substituído
+- Cliente OpenSSH
+- Servidor OpenSSH, habilitado e iniciado para aceitar conexões recebidas
 
-Cada tarefa é opcional. A opção de bandeja serve a sessões GNOME e pode exigir sair e entrar novamente para a extensão aparecer.
+Cada tarefa é opcional. A opção de bandeja serve a sessões GNOME e pode exigir sair e entrar novamente para a extensão aparecer. O servidor SSH é iniciado quando selecionado; revise a configuração antes de expô-lo à internet.
 
 ## Desenvolvimento
 

@@ -14,6 +14,9 @@ ALLOWED_IDS = {
     "codecs",
     "flatpak",
     "tray-icons",
+    "zsh",
+    "ssh-client",
+    "ssh-server",
 }
 
 
@@ -21,12 +24,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/status":
             selected = []
-            if SELECTION_FILE.exists():
+            saved = SELECTION_FILE.exists()
+            if saved:
                 try:
                     selected = json.loads(SELECTION_FILE.read_text()).get("selected", [])
                 except (OSError, json.JSONDecodeError):
                     selected = []
-            self.reply(200, json.dumps({"selected": selected}).encode(), "application/json")
+                    saved = False
+            self.reply(200, json.dumps({"selected": selected, "saved": saved}).encode(), "application/json")
             return
         if self.path not in ("/", "/index.html"):
             self.reply(404, b"Not found", "text/plain; charset=utf-8")
