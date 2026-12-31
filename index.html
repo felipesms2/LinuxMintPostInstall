@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Linux Mint · Pós-instalação</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #101713; color: #edf4ef; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at top left, #214434, #101713 58%); }
+    main { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 48px 0; }
+    .eyebrow { color: #9fd5b0; letter-spacing: .12em; text-transform: uppercase; font-size: .75rem; font-weight: 700; }
+    h1 { font-size: clamp(2rem, 8vw, 3.5rem); line-height: 1.05; margin: 10px 0; }
+    .intro { max-width: 56ch; color: #c3d1c7; }
+    form { display: grid; gap: 12px; margin-top: 30px; }
+    label { display: grid; grid-template-columns: 24px 1fr; gap: 14px; align-items: start; padding: 18px; border: 1px solid #385342; border-radius: 14px; background: #18241d; cursor: pointer; }
+    label:hover { border-color: #8dcc9f; }
+    input { width: 19px; height: 19px; margin: 3px 0 0; accent-color: #74ca8c; }
+    strong { display: block; }
+    small { display: block; color: #b0c1b5; margin-top: 3px; }
+    button { justify-self: start; border: 0; border-radius: 9px; padding: 13px 20px; color: #102016; background: #8ddd9f; font: inherit; font-weight: 750; cursor: pointer; }
+    button:disabled { opacity: .65; cursor: wait; }
+    #status { min-height: 1.5em; color: #b9ecc5; }
+    footer { color: #9eafa3; font-size: .85rem; margin-top: 28px; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Linux Mint · assistente local</div>
+  <h1>Deixe o Mint pronto.</h1>
+  <p class="intro">Escolha as tarefas para esta instalação. O servidor da interface fica em um container Podman local; a aplicação salva apenas os itens marcados para o instalador do host processar.</p>
+  <form id="setup">
+    <label><input type="checkbox" value="upgrade"><span><strong>Atualizar o sistema</strong><small>Atualiza os índices e instala as atualizações disponíveis pelo APT.</small></span></label>
+    <label><input type="checkbox" value="essentials"><span><strong>Ferramentas essenciais</strong><small>Instala Git, curl, wget e build-essential.</small></span></label>
+    <label><input type="checkbox" value="codecs"><span><strong>Codecs multimídia</strong><small>Instala o metapacote de codecs do Linux Mint.</small></span></label>
+    <label><input type="checkbox" value="flatpak"><span><strong>Flatpak e Flathub</strong><small>Instala Flatpak e adiciona o repositório Flathub do usuário.</small></span></label>
+    <label><input type="checkbox" value="tray-icons"><span><strong>Ícones de bandeja no GNOME</strong><small>Instala o suporte AppIndicator para a sessão GNOME.</small></span></label>
+    <button id="save" type="submit">Salvar seleções</button>
+    <div id="status" role="status" aria-live="polite"></div>
+  </form>
+  <footer>Disponível apenas neste computador em 127.0.0.1. Nenhuma telemetria da interface.</footer>
+</main>
+<script>
+const form = document.querySelector('#setup');
+const statusLine = document.querySelector('#status');
+const saveButton = document.querySelector('#save');
+fetch('/api/status').then(r => r.json()).then(data => {
+  for (const box of form.querySelectorAll('input')) box.checked = data.selected.includes(box.value);
+}).catch(() => {});
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  saveButton.disabled = true;
+  statusLine.textContent = 'Salvando…';
+  try {
+    const selected = [...form.querySelectorAll('input:checked')].map(box => box.value);
+    const response = await fetch('/api/selections', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({selected})
+    });
+    if (!response.ok) throw new Error('Falha ao salvar');
+    statusLine.textContent = 'Seleções salvas. Volte ao terminal para continuar a instalação.';
+  } catch (error) {
+    statusLine.textContent = 'Não foi possível salvar. Confira se o servidor continua aberto.';
+  } finally { saveButton.disabled = false; }
+});
+</script>
+</body>
+</html>

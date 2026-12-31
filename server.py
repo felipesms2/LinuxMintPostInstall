@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Small local UI server. It only writes a selection file; it never runs host commands."""
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+
+DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
+SELECTION_FILE = DATA_DIR / "selections.json"
+ALLOWED_IDS = {
+    "upgrade",
+    "essentials",
+    "codecs",
+    "flatpak",
+    "tray-icons",
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/api/status":
+            selected = []
+            if SELECTION_FILE.exists():
+                try:
+                    selected = json.loads(SELECTION_FILE.read_text()).get("selected", [])
+                except (OSError, json.JSONDecodeError):
+                    selected = []
+            self.reply(200, json.dumps({"selected": selected}).encode(), "application/json")
+            return
+        if self.path not in ("/", "/index.html"):
+            self.reply(404, b"Not found", "text/plain; charset=utf-8")
+            return
+        try:
+            body = Path("index.html").read_bytes()
+        except OSError:
+            self.reply(500, b"UI indisponivel", "text/plain; charset=utf-8")
+            return
+        self.reply(200, body, "text/html; charset=utf-8")
+
+    def do_POST(self):
+        if self.path != "/api/selections":
+            self.reply(404, b"Not found", "text/plain; charset=utf-8")
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if size < 1 or size > 4096:
+                raise ValueError("invalid body size")
+            payload = json.loads(self.rfile.read(size))
+            selected = payload.get("selected")
+            if not isinstance(selected, list) or any(item not in ALLOWED_IDS for item in selected):
+                raise ValueError("invalid selection")
+        except (ValueError, json.JSONDecodeError, TypeError):
+            self.reply(400, b"Selecao invalida", "text/plain; charset=utf-8")
+            return
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        temp = SELECTION_FILE.with_suffix(".tmp")
+        temp.write_text(json.dumps({"selected": sorted(set(selected))}) + "\n")
+        temp.replace(SELECTION_FILE)
+        self.reply(200, b'{"saved":true}', "application/json")
+
+    def log_message(self, fmt, *args):
+        # Keep requests local and quiet; do not log UI activity.
+        return
+
+    def reply(self, status, body, content_type):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

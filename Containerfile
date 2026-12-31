@@ -1,0 +1,7 @@
+FROM python:3.13-alpine
+
+WORKDIR /app
+COPY server.py index.html ./
+ENV PYTHONDONTWRITEBYTECODE=1
+EXPOSE 8080
+CMD ["python", "server.py"]

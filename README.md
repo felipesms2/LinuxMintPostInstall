@@ -1,0 +1,46 @@
+# LinuxMintPostInstall
+
+Assistente local de pós-instalação para Linux Mint. Um script instala Podman se necessário, abre uma interface no navegador e aplica somente as tarefas selecionadas depois de uma confirmação no terminal.
+
+## Como executar
+
+```bash
+git clone https://github.com/felipesms2/LinuxMintPostInstall.git
+cd LinuxMintPostInstall
+./install.sh
+```
+
+O script aceita Linux Mint em `x86_64` ou `aarch64`. A interface fica em `http://127.0.0.1:8765`, acessível apenas pelo computador local.
+
+## Arquitetura
+
+- **Podman rootless** roda o container da interface; Docker Engine e Docker Desktop não são instalados.
+- **Python `http.server`** atende a página e recebe apenas os identificadores das opções predefinidas.
+- O container não recebe o socket do Podman, não executa comandos de instalação e não tem acesso à rede do host além da porta local publicada.
+- O instalador no host valida a seleção, mostra um resumo e pede confirmação antes de chamar o APT ou o Flatpak.
+- O container é removido ao sair do script. A imagem fica no armazenamento local do Podman para a próxima execução. Remova com `podman rmi localhost/linuxmint-postinstall:local`.
+
+A imagem base `python:3.13-alpine` é uma imagem OCI; usá-la com Podman não instala nem inicia o Docker. A interface não envia telemetria.
+
+## Tarefas disponíveis
+
+- Atualizações do sistema (`apt-get upgrade`)
+- Git, curl, wget e build-essential
+- Codecs multimídia do Mint (`mint-meta-codecs`)
+- Flatpak e o repositório Flathub no escopo do usuário
+- Suporte AppIndicator para GNOME
+
+Cada tarefa é opcional. A opção de bandeja serve a sessões GNOME e pode exigir sair e entrar novamente para a extensão aparecer.
+
+## Desenvolvimento
+
+```bash
+podman build --tag localhost/linuxmint-postinstall:local --file Containerfile .
+podman run --rm --publish 127.0.0.1:8765:8080 localhost/linuxmint-postinstall:local
+```
+
+A interface grava a seleção em `~/.local/state/linuxmint-postinstall/selections.json` durante a execução do instalador.
+
+## Licença
+
+MIT. Veja [LICENSE](LICENSE).
