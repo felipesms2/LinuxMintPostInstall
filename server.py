@@ -9,14 +9,23 @@ from pathlib import Path
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
 SELECTION_FILE = DATA_DIR / "selections.json"
 ALLOWED_IDS = {
-    "upgrade",
-    "essentials",
-    "codecs",
-    "flatpak",
-    "tray-icons",
-    "zsh",
-    "ssh-client",
-    "ssh-server",
+    "upgrade.refresh",
+    "upgrade.apply",
+    "essentials.git",
+    "essentials.curl",
+    "essentials.wget",
+    "essentials.build-essential",
+    "codecs.mint-meta",
+    "flatpak.package",
+    "flatpak.flathub",
+    "tray.package",
+    "tray.enable",
+    "zsh.package",
+    "zsh.oh-my-zsh",
+    "zsh.default-shell",
+    "ssh-client.package",
+    "ssh-server.package",
+    "ssh-server.enable",
 }
 
 

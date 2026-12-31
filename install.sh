@@ -75,7 +75,13 @@ selection_text="$(python3 - "$SELECTION_FILE" <<'PY'
 import json
 import sys
 
-allowed = {"upgrade", "essentials", "codecs", "flatpak", "tray-icons"}
+allowed = {
+    "upgrade.refresh", "upgrade.apply",
+    "essentials.git", "essentials.curl", "essentials.wget", "essentials.build-essential",
+    "codecs.mint-meta", "flatpak.package", "flatpak.flathub",
+    "tray.package", "tray.enable", "zsh.package", "zsh.oh-my-zsh", "zsh.default-shell",
+    "ssh-client.package", "ssh-server.package", "ssh-server.enable",
+}
 try:
     payload = json.load(open(sys.argv[1], encoding="utf-8"))
     selected = payload["selected"]
@@ -97,80 +103,113 @@ if ((${#selections[@]} == 0)); then
   exit 0
 fi
 
-log 'Tarefas selecionadas:'
+has_selection() {
+  local wanted="$1" item
+  for item in "${selections[@]}"; do
+    [[ "$item" == "$wanted" ]] && return 0
+  done
+  return 1
+}
+
+log 'Subopcoes selecionadas:'
 for selection in "${selections[@]}"; do
   case "$selection" in
-    upgrade) printf '  - Atualizar o sistema\n' ;;
-    essentials) printf '  - Git, curl, wget e build-essential\n' ;;
-    codecs) printf '  - Codecs multimidia do Mint\n' ;;
-    flatpak) printf '  - Flatpak e Flathub para este usuario\n' ;;
-    tray-icons) printf '  - Suporte AppIndicator para GNOME\n' ;;
-    zsh) printf '  - Zsh, Oh My Zsh e configuracao do shell\n' ;;
-    ssh-client) printf '  - Cliente OpenSSH\n' ;;
-    ssh-server) printf '  - Servidor OpenSSH habilitado para conexoes recebidas\n' ;;
+    upgrade.refresh) printf '  - Atualizar indices do APT\n' ;;
+    upgrade.apply) printf '  - Instalar atualizacoes disponiveis\n' ;;
+    essentials.git) printf '  - Git\n' ;;
+    essentials.curl) printf '  - curl\n' ;;
+    essentials.wget) printf '  - wget\n' ;;
+    essentials.build-essential) printf '  - build-essential\n' ;;
+    codecs.mint-meta) printf '  - Codecs multimidia do Mint\n' ;;
+    flatpak.package) printf '  - Pacote Flatpak\n' ;;
+    flatpak.flathub) printf '  - Remoto Flathub para este usuario\n' ;;
+    tray.package) printf '  - Pacote AppIndicator\n' ;;
+    tray.enable) printf '  - Habilitar AppIndicator na sessao GNOME\n' ;;
+    zsh.package) printf '  - Pacote Zsh\n' ;;
+    zsh.oh-my-zsh) printf '  - Oh My Zsh e configuracao inicial\n' ;;
+    zsh.default-shell) printf '  - Definir Zsh como shell padrao\n' ;;
+    ssh-client.package) printf '  - openssh-client\n' ;;
+    ssh-server.package) printf '  - openssh-server\n' ;;
+    ssh-server.enable) printf '  - Habilitar e iniciar o servico SSH\n' ;;
   esac
 done
-read -r -p 'Executar estas tarefas no host? [s/N] ' answer
+read -r -p 'Executar estas subopcoes no host? [s/N] ' answer
 case "$answer" in s|S|sim|SIM|y|Y|yes|YES) ;; *) log 'Cancelado; nenhum pacote foi alterado.'; exit 0 ;; esac
 
 apt_packages=()
+declare -A apt_package_seen=()
+add_apt_package() {
+  local package="$1"
+  if [[ -z "${apt_package_seen[$package]+present}" ]]; then
+    apt_package_seen[$package]=1
+    apt_packages+=("$package")
+  fi
+}
 for selection in "${selections[@]}"; do
   case "$selection" in
-    essentials) apt_packages+=(git curl wget build-essential) ;;
-    codecs) apt_packages+=(mint-meta-codecs) ;;
-    flatpak) apt_packages+=(flatpak) ;;
-    tray-icons) apt_packages+=(gnome-shell-extension-appindicator) ;;
-    zsh) apt_packages+=(git zsh) ;;
-    ssh-client) apt_packages+=(openssh-client) ;;
-    ssh-server) apt_packages+=(openssh-server) ;;
+    essentials.git) add_apt_package git ;;
+    essentials.curl) add_apt_package curl ;;
+    essentials.wget) add_apt_package wget ;;
+    essentials.build-essential) add_apt_package build-essential ;;
+    codecs.mint-meta) add_apt_package mint-meta-codecs ;;
+    flatpak.package|flatpak.flathub) add_apt_package flatpak ;;
+    tray.package|tray.enable) add_apt_package gnome-shell-extension-appindicator ;;
+    zsh.package|zsh.default-shell) add_apt_package zsh ;;
+    zsh.oh-my-zsh) add_apt_package zsh; add_apt_package git ;;
+    ssh-client.package) add_apt_package openssh-client ;;
+    ssh-server.package|ssh-server.enable) add_apt_package openssh-server ;;
   esac
 done
+
+if ((${#apt_packages[@]} > 0)) || has_selection upgrade.refresh || has_selection upgrade.apply; then
+  log 'Atualizando indices do APT.'
+  sudo apt-get update
+fi
 if ((${#apt_packages[@]} > 0)); then
   log 'Instalando pacotes selecionados.'
-  sudo apt-get update
   sudo apt-get install -y "${apt_packages[@]}"
 fi
+if has_selection upgrade.apply; then
+  log 'Aplicando atualizacoes disponiveis.'
+  sudo apt-get upgrade -y
+fi
 
-for selection in "${selections[@]}"; do
-  case "$selection" in
-    upgrade)
-      log 'Aplicando atualizacoes do sistema.'
-      sudo apt-get update
-      sudo apt-get upgrade -y
-      ;;
-    flatpak)
-      log 'Adicionando Flathub no escopo do usuario.'
-      flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-      ;;
-    zsh)
-      log 'Configurando Zsh e Oh My Zsh.'
-      if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
-        GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone --depth=1 https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh"
-      fi
-      if [[ ! -f "$HOME/.zshrc" ]] || ! grep -Fq 'oh-my-zsh.sh' "$HOME/.zshrc"; then
-        if [[ -f "$HOME/.zshrc" ]]; then
-          backup="$HOME/.zshrc.pre-linuxmint-postinstall.$(date +%Y%m%d%H%M%S)"
-          cp -a "$HOME/.zshrc" "$backup"
-          printf 'Configuracao anterior preservada em %s\n' "$backup"
-        fi
-        cp "$HOME/.oh-my-zsh/templates/zshrc.zsh-template" "$HOME/.zshrc"
-      fi
-      zsh_path="$(command -v zsh)"
-      chsh -s "$zsh_path" || printf 'Zsh foi instalado; nao consegui alterar o shell padrao. Rode: chsh -s %s\n' "$zsh_path"
-      printf 'Zsh sera usado como shell padrao no proximo login.\n'
-      ;;
-    ssh-server)
-      log 'Habilitando o servidor OpenSSH para iniciar junto com o sistema.'
-      sudo systemctl enable --now ssh
-      ;;
-    tray-icons)
-      if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] && command -v gnome-extensions >/dev/null; then
-        gnome-extensions enable ubuntu-appindicators@ubuntu.com || printf 'Pacote instalado. Se a extensao ainda nao aparecer, encerre e reabra a sessao GNOME e habilite ubuntu-appindicators@ubuntu.com.\n'
-      else
-        printf 'Pacote instalado. A extensao so vale para uma sessao GNOME; habilite ubuntu-appindicators@ubuntu.com nela.\n'
-      fi
-      ;;
-  esac
-done
+if has_selection flatpak.flathub; then
+  log 'Adicionando Flathub no escopo do usuario.'
+  flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+fi
+
+if has_selection zsh.oh-my-zsh; then
+  log 'Configurando Oh My Zsh.'
+  if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
+    GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone --depth=1 https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh"
+  fi
+  if [[ ! -f "$HOME/.zshrc" ]] || ! grep -Fq 'oh-my-zsh.sh' "$HOME/.zshrc"; then
+    if [[ -f "$HOME/.zshrc" ]]; then
+      backup="$HOME/.zshrc.pre-linuxmint-postinstall.$(date +%Y%m%d%H%M%S)"
+      cp -a "$HOME/.zshrc" "$backup"
+      printf 'Configuracao anterior preservada em %s\n' "$backup"
+    fi
+    cp "$HOME/.oh-my-zsh/templates/zshrc.zsh-template" "$HOME/.zshrc"
+  fi
+fi
+if has_selection zsh.default-shell; then
+  zsh_path="$(command -v zsh)"
+  chsh -s "$zsh_path" || printf 'Zsh foi instalado; nao consegui alterar o shell padrao. Rode: chsh -s %s\n' "$zsh_path"
+  printf 'Zsh sera usado como shell padrao no proximo login.\n'
+fi
+
+if has_selection ssh-server.enable; then
+  log 'Habilitando o servidor OpenSSH para iniciar junto com o sistema.'
+  sudo systemctl enable --now ssh
+fi
+
+if has_selection tray.enable; then
+  if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] && command -v gnome-extensions >/dev/null; then
+    gnome-extensions enable ubuntu-appindicators@ubuntu.com || printf 'Pacote instalado. Se a extensao ainda nao aparecer, encerre e reabra a sessao GNOME e habilite ubuntu-appindicators@ubuntu.com.\n'
+  else
+    printf 'Pacote instalado. A extensao so vale para uma sessao GNOME; habilite ubuntu-appindicators@ubuntu.com nela.\n'
+  fi
+fi
 
 log 'Concluido.'
