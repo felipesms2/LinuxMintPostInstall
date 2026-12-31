@@ -7,6 +7,7 @@ PORT='8765'
 PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/linuxmint-postinstall"
 SELECTION_FILE="$STATE_DIR/selections.json"
+AUTH_FILE=''
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'Erro: %s\n' "$*" >&2; exit 1; }
@@ -36,13 +37,17 @@ rm -f "$SELECTION_FILE"
 cleanup() {
   podman stop --time 1 "$APP_NAME" >/dev/null 2>&1 || true
   podman rm -f "$APP_NAME" >/dev/null 2>&1 || true
+  [[ -z "$AUTH_FILE" ]] || rm -f "$AUTH_FILE"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
 log 'Construindo a imagem local da interface.'
-podman build --pull=missing --tag "$IMAGE_NAME" --file "$PROJECT_DIR/Containerfile" "$PROJECT_DIR"
+AUTH_FILE="$(mktemp "$STATE_DIR/podman-auth.XXXXXX")"
+chmod 600 "$AUTH_FILE"
+printf '{"auths":{}}\n' > "$AUTH_FILE"
+podman build --authfile "$AUTH_FILE" --pull=missing --tag "$IMAGE_NAME" --file "$PROJECT_DIR/Containerfile" "$PROJECT_DIR"
 
 log "Iniciando a interface em http://127.0.0.1:$PORT (somente loopback)."
 podman rm --force "$APP_NAME" >/dev/null 2>&1 || true

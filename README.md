@@ -20,7 +20,7 @@ O script aceita Linux Mint em `x86_64` ou `aarch64`. A interface fica em `http:/
 - O instalador no host valida a seleção, mostra um resumo e pede confirmação antes de chamar o APT ou o Flatpak.
 - O container é removido ao sair do script. A imagem fica no armazenamento local do Podman para a próxima execução. Remova com `podman rmi localhost/linuxmint-postinstall:local`.
 
-A imagem base `python:3.13-alpine` é uma imagem OCI; usá-la com Podman não instala nem inicia o Docker. A interface não envia telemetria.
+A imagem usa Fedora Minimal 45 e instala Python dentro do container. O build usa o registro público Quay e uma configuração temporária de autenticação vazia, para não aproveitar credenciais locais antigas de Docker Hub. A interface não envia telemetria.
 
 ## Tarefas disponíveis
 
