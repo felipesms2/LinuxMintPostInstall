@@ -36,6 +36,19 @@
     #save { margin-top: 20px; border: 0; border-radius: 9px; padding: 13px 20px; color: #102016; background: #8ddd9f; font: inherit; font-weight: 750; cursor: pointer; }
     #save:disabled { opacity: .65; cursor: wait; }
     #status { min-height: 1.5em; color: #b9ecc5; margin-top: 8px; }
+    dialog { width: min(620px, calc(100% - 32px)); max-height: min(80vh, 720px); overflow: auto; border: 1px solid #557260; border-radius: 14px; padding: 22px; color: #edf4ef; background: #18241d; box-shadow: 0 24px 80px #0009; }
+    dialog::backdrop { background: #07100bd9; }
+    dialog h2 { margin: 0 0 8px; }
+    dialog p { color: #c3d1c7; }
+    #confirm-list { max-height: 32vh; overflow: auto; padding-left: 22px; color: #dceae0; }
+    .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+    .dialog-actions button { border: 1px solid #47614f; border-radius: 9px; padding: 10px 14px; color: #dceae0; background: #18241d; font: inherit; cursor: pointer; }
+    .dialog-actions #confirm-install { border: 0; color: #102016; background: #8ddd9f; font-weight: 750; }
+    #install-progress { margin-top: 22px; padding: 18px; border: 1px solid #385342; border-radius: 14px; background: #111b15; }
+    #install-progress[hidden] { display: none; }
+    .progress-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    #progress-state { color: #a5e5b5; font-weight: 700; }
+    #install-log { max-height: 420px; min-height: 180px; overflow: auto; margin: 14px 0 0; padding: 14px; border-radius: 9px; color: #d8e6dc; background: #080d0a; font: .83rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
     footer { color: #9eafa3; font-size: .85rem; margin-top: 28px; }
     @media (max-width: 520px) { main { padding-top: 30px; } .option { padding: 14px; } .option-main { grid-template-columns: 36px 20px 1fr; gap: 10px; } .icon { width: 36px; height: 36px; } details { margin-left: 66px; } }
   </style>
@@ -197,17 +210,39 @@
         </ul></details>
       </article>
     </div>
-    <button id="save" type="submit">Salvar seleções</button>
+    <button id="save" type="submit">Prosseguir com a instalação</button>
     <div id="status" role="status" aria-live="polite"></div>
   </form>
+  <section id="install-progress" aria-live="polite" hidden>
+    <div class="progress-heading"><strong>Instalação</strong><span id="progress-state">Aguardando confirmação</span></div>
+    <pre id="install-log" aria-label="Log da instalação"></pre>
+  </section>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Confirmar instalação</h2>
+    <p id="confirm-description"></p>
+    <ul id="confirm-list"></ul>
+    <p id="confirm-note">Depois de confirmar, os comandos serão executados neste Linux Mint. O andamento e a saída aparecerão nesta página. Se o sistema pedir a senha de administrador, digite-a no terminal em que o instalador está rodando.</p>
+    <div class="dialog-actions">
+      <button id="back-to-selection" type="button">Voltar à seleção</button>
+      <button id="confirm-install" type="button">Confirmar e instalar</button>
+    </div>
+  </dialog>
   <footer>Disponível apenas neste computador em 127.0.0.1. Nenhuma telemetria da interface.</footer>
 </main>
 <script>
 const form = document.querySelector('#setup');
 const statusLine = document.querySelector('#status');
 const saveButton = document.querySelector('#save');
+const confirmDialog = document.querySelector('#confirm-dialog');
+const confirmList = document.querySelector('#confirm-list');
+const confirmDescription = document.querySelector('#confirm-description');
+const progressPanel = document.querySelector('#install-progress');
+const progressState = document.querySelector('#progress-state');
+const installLog = document.querySelector('#install-log');
 const taskCards = [...form.querySelectorAll('.option')];
 const suboptions = [...form.querySelectorAll('.suboption')];
+let logOffset = 0;
+let progressTimer = null;
 
 function syncTask(card) {
   const parent = card.querySelector('.task-toggle');
@@ -224,9 +259,17 @@ taskCards.forEach(card => {
   card.querySelectorAll('.suboption').forEach(box => box.addEventListener('change', syncAllTasks));
 });
 
-fetch('/api/status').then(r => r.json()).then(data => {
+fetch('/api/status').then(r => r.json()).then(async data => {
   suboptions.forEach(box => { box.checked = data.saved ? data.selected.includes(box.value) : true; });
   syncAllTasks();
+  if (data.saved) {
+    const progress = await fetch('/api/progress').then(r => r.json()).catch(() => null);
+    if (progress && ['running', 'completed', 'failed', 'cancelled'].includes(progress.status)) {
+      progressPanel.hidden = false;
+      updateProgress(progress);
+      pollProgress();
+    }
+  }
 }).catch(() => { suboptions.forEach(box => { box.checked = true; }); syncAllTasks(); });
 
 form.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
@@ -245,20 +288,81 @@ form.querySelectorAll('[data-expand]').forEach(button => button.addEventListener
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
+  const selected = suboptions.filter(box => box.checked);
+  confirmList.replaceChildren();
+  selected.forEach(box => {
+    const item = document.createElement('li');
+    item.textContent = box.closest('label').textContent.trim();
+    confirmList.append(item);
+  });
+  confirmDescription.textContent = selected.length
+    ? `${selected.length} ${selected.length === 1 ? 'item selecionado' : 'itens selecionados'} para instalação ou configuração:`
+    : 'Nenhum item foi selecionado. Confirmar vai encerrar sem alterar pacotes.';
+  document.querySelector('#confirm-install').textContent = selected.length ? 'Confirmar e instalar' : 'Concluir sem alterações';
+  confirmDialog.showModal();
+});
+
+document.querySelector('#back-to-selection').addEventListener('click', () => confirmDialog.close());
+
+document.querySelector('#confirm-install').addEventListener('click', async () => {
+  const selected = suboptions.filter(box => box.checked).map(box => box.value);
   saveButton.disabled = true;
-  statusLine.textContent = 'Salvando…';
+  document.querySelector('#confirm-install').disabled = true;
+  statusLine.textContent = 'Enviando a confirmação…';
   try {
-    const selected = suboptions.filter(box => box.checked).map(box => box.value);
     const response = await fetch('/api/selections', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({selected})
     });
     if (!response.ok) throw new Error('Falha ao salvar');
-    statusLine.textContent = 'Seleções salvas. Volte ao terminal para continuar a instalação.';
+    confirmDialog.close();
+    progressPanel.hidden = false;
+    statusLine.textContent = 'Confirmação recebida. A instalação vai começar.';
+    progressState.textContent = 'Aguardando início…';
+    installLog.textContent = '';
+    logOffset = 0;
+    pollProgress();
   } catch (error) {
-    statusLine.textContent = 'Não foi possível salvar. Confira se o servidor continua aberto.';
-  } finally { saveButton.disabled = false; }
+    statusLine.textContent = 'Não foi possível confirmar. Confira se o servidor continua aberto e tente novamente.';
+  } finally {
+    saveButton.disabled = false;
+    document.querySelector('#confirm-install').disabled = false;
+  }
 });
+
+function updateProgress(data) {
+  if (data.chunk) {
+    const follow = installLog.scrollHeight - installLog.scrollTop - installLog.clientHeight < 48;
+    installLog.textContent += data.chunk;
+    if (follow) installLog.scrollTop = installLog.scrollHeight;
+  }
+  logOffset = data.offset;
+  const states = {
+    waiting: 'Aguardando início…',
+    running: 'Em andamento',
+    completed: 'Concluída',
+    failed: 'Falhou',
+    cancelled: 'Cancelada',
+  };
+  progressState.textContent = states[data.status] || 'Conectando…';
+  if (data.status === 'completed') statusLine.textContent = 'Instalação concluída. O log permanece disponível nesta página.';
+  if (data.status === 'failed') statusLine.textContent = 'A instalação encontrou um erro. Consulte o log acima.';
+}
+
+async function pollProgress() {
+  if (progressTimer) clearTimeout(progressTimer);
+  try {
+    const response = await fetch(`/api/progress?offset=${logOffset}`, {cache: 'no-store'});
+    if (!response.ok) throw new Error('Falha ao consultar andamento');
+    const data = await response.json();
+    updateProgress(data);
+    if (['waiting', 'running'].includes(data.status)) progressTimer = setTimeout(pollProgress, 1000);
+    else if (logOffset < data.total) pollProgress();
+  } catch (error) {
+    progressState.textContent = 'Reconectando…';
+    progressTimer = setTimeout(pollProgress, 2000);
+  }
+}
 </script>
 </body>
 </html>

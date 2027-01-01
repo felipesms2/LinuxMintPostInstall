@@ -5,9 +5,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlsplit, parse_qs
 
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
 SELECTION_FILE = DATA_DIR / "selections.json"
+LOG_FILE = DATA_DIR / "install.log"
+STATUS_FILE = DATA_DIR / "install.status"
 ALLOWED_IDS = {
     "upgrade.refresh",
     "upgrade.apply",
@@ -39,6 +42,7 @@ ALLOWED_IDS = {
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        request = urlsplit(self.path)
         if self.path == "/api/status":
             selected = []
             saved = SELECTION_FILE.exists()
@@ -49,6 +53,36 @@ class Handler(BaseHTTPRequestHandler):
                     selected = []
                     saved = False
             self.reply(200, json.dumps({"selected": selected, "saved": saved}).encode(), "application/json")
+            return
+        if request.path == "/api/progress":
+            try:
+                offset = int(parse_qs(request.query).get("offset", ["0"])[0])
+                if offset < 0:
+                    raise ValueError
+            except ValueError:
+                self.reply(400, b"Invalid offset", "text/plain; charset=utf-8")
+                return
+            try:
+                status = STATUS_FILE.read_text(encoding="utf-8").strip()
+            except OSError:
+                status = "waiting"
+            try:
+                with LOG_FILE.open("rb") as log_file:
+                    total = log_file.seek(0, os.SEEK_END)
+                    if offset > total:
+                        offset = 0
+                    log_file.seek(offset)
+                    chunk = log_file.read(65536).decode("utf-8", errors="replace")
+                    next_offset = log_file.tell()
+            except OSError:
+                total, next_offset, chunk = 0, 0, ""
+            body = json.dumps({
+                "status": status,
+                "chunk": chunk,
+                "offset": next_offset,
+                "total": total,
+            }).encode()
+            self.reply(200, body, "application/json")
             return
         if self.path not in ("/", "/index.html"):
             self.reply(404, b"Not found", "text/plain; charset=utf-8")

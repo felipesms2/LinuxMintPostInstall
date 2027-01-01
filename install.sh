@@ -8,7 +8,11 @@ BIND_ADDRESS="${MINTPOSTINSTALL_BIND_ADDRESS:-127.0.0.1}"
 PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/linuxmint-postinstall"
 SELECTION_FILE="$STATE_DIR/selections.json"
+LOG_FILE="$STATE_DIR/install.log"
+STATUS_FILE="$STATE_DIR/install.status"
 AUTH_FILE=''
+KEEP_APP=0
+APP_STARTED=0
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'Erro: %s\n' "$*" >&2; exit 1; }
@@ -37,16 +41,29 @@ fi
 command -v xdg-open >/dev/null || die 'xdg-open nao foi encontrado; instale xdg-utils e rode novamente.'
 mkdir -p "$STATE_DIR"
 chmod 700 "$STATE_DIR"
-rm -f "$SELECTION_FILE"
+rm -f "$SELECTION_FILE" "$LOG_FILE"
+printf 'waiting\n' > "$STATUS_FILE"
+exec > >(tee -a "$LOG_FILE") 2>&1
 
 cleanup() {
-  podman stop --time 1 "$APP_NAME" >/dev/null 2>&1 || true
-  podman rm -f "$APP_NAME" >/dev/null 2>&1 || true
+  local exit_code=$? status=''
+  [[ ! -f "$STATUS_FILE" ]] || status="$(<"$STATUS_FILE")"
+  if ((exit_code != 0)) && [[ "$status" != completed && "$status" != cancelled ]]; then
+    printf 'failed\n' > "$STATUS_FILE"
+    printf '\n==> A instalacao terminou com erro (codigo %s).\n' "$exit_code"
+  fi
+  if ((APP_STARTED)) && { ((exit_code != 0)) || [[ "$status" == cancelled ]]; }; then
+    KEEP_APP=1
+  fi
+  if [[ "$KEEP_APP" != 1 ]]; then
+    podman stop --time 1 "$APP_NAME" >/dev/null 2>&1 || true
+    podman rm -f "$APP_NAME" >/dev/null 2>&1 || true
+  fi
   [[ -z "$AUTH_FILE" ]] || rm -f "$AUTH_FILE"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'printf "cancelled\n" > "$STATUS_FILE"; exit 130' INT
+trap 'printf "cancelled\n" > "$STATUS_FILE"; exit 143' TERM
 
 log 'Construindo a imagem local da interface.'
 AUTH_FILE="$(mktemp "$STATE_DIR/podman-auth.XXXXXX")"
@@ -67,16 +84,19 @@ podman run --detach --rm \
   --pids-limit=64 \
   --memory=128m \
   "$IMAGE_NAME" >/dev/null
+APP_STARTED=1
 
 if [[ "${MINTPOSTINSTALL_OPEN_BROWSER:-1}" == 1 ]]; then
   xdg-open "http://127.0.0.1:$PORT" >/dev/null 2>&1 || true
 fi
-printf 'A interface abriu no navegador. Marque as tarefas e clique em “Salvar seleções”.\n'
+printf 'A interface abriu no navegador. Escolha as tarefas e clique em “Prosseguir com a instalação”.\n'
 printf 'Pressione Ctrl+C aqui para cancelar.\n'
 while [[ ! -s "$SELECTION_FILE" ]]; do
   if ! podman container exists "$APP_NAME"; then die 'o container da interface parou inesperadamente.'; fi
   sleep 1
 done
+printf 'running\n' > "$STATUS_FILE"
+log 'Confirmacao recebida pela interface. Iniciando as tarefas selecionadas.'
 
 selection_text="$(python3 - "$SELECTION_FILE" <<'PY'
 import json
@@ -109,6 +129,8 @@ fi
 
 if ((${#selections[@]} == 0)); then
   log 'Nenhuma tarefa foi selecionada; saindo sem alterar pacotes.'
+  printf 'completed\n' > "$STATUS_FILE"
+  KEEP_APP=1
   exit 0
 fi
 
@@ -150,9 +172,6 @@ for selection in "${selections[@]}"; do
     python.venv) printf '  - python3-venv\n' ;;
   esac
 done
-read -r -p 'Executar estas subopcoes no host? [s/N] ' answer
-case "$answer" in s|S|sim|SIM|y|Y|yes|YES) ;; *) log 'Cancelado; nenhum pacote foi alterado.'; exit 0 ;; esac
-
 apt_packages=()
 declare -A apt_package_seen=()
 add_apt_package() {
@@ -312,3 +331,5 @@ PY
 fi
 
 log 'Concluido.'
+printf 'completed\n' > "$STATUS_FILE"
+KEEP_APP=1
