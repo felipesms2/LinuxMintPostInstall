@@ -254,6 +254,11 @@ const suboptions = [...form.querySelectorAll('.suboption')];
 let logOffset = 0;
 let progressTimer = null;
 
+function lockSelection(label = 'Instalação em andamento') {
+  form.querySelectorAll('input, button').forEach(control => { control.disabled = true; });
+  saveButton.textContent = label;
+}
+
 function syncTask(card) {
   const parent = card.querySelector('.task-toggle');
   const children = [...card.querySelectorAll('.suboption')];
@@ -274,8 +279,9 @@ fetch('/api/status').then(r => r.json()).then(async data => {
   syncAllTasks();
   if (data.saved) {
     const progress = await fetch('/api/progress').then(r => r.json()).catch(() => null);
-    if (progress && ['running', 'completed', 'failed', 'cancelled'].includes(progress.status)) {
+    if (progress) {
       progressPanel.hidden = false;
+      lockSelection(progress.status === 'completed' ? 'Instalação concluída' : 'Instalação em andamento');
       updateProgress(progress);
       pollProgress();
     }
@@ -316,6 +322,7 @@ document.querySelector('#back-to-selection').addEventListener('click', () => con
 
 document.querySelector('#confirm-install').addEventListener('click', async () => {
   const selected = suboptions.filter(box => box.checked).map(box => box.value);
+  let submitted = false;
   saveButton.disabled = true;
   document.querySelector('#confirm-install').disabled = true;
   statusLine.textContent = 'Enviando a confirmação…';
@@ -325,8 +332,10 @@ document.querySelector('#confirm-install').addEventListener('click', async () =>
       body: JSON.stringify({selected})
     });
     if (!response.ok) throw new Error('Falha ao salvar');
+    submitted = true;
     confirmDialog.close();
     progressPanel.hidden = false;
+    lockSelection();
     statusLine.textContent = 'Confirmação recebida. A instalação vai começar.';
     progressState.textContent = 'Aguardando início…';
     progressBar.value = 0;
@@ -338,7 +347,7 @@ document.querySelector('#confirm-install').addEventListener('click', async () =>
   } catch (error) {
     statusLine.textContent = 'Não foi possível confirmar. Confira se o servidor continua aberto e tente novamente.';
   } finally {
-    saveButton.disabled = false;
+    saveButton.disabled = submitted;
     document.querySelector('#confirm-install').disabled = false;
   }
 });
@@ -362,7 +371,12 @@ function updateProgress(data) {
   };
   progressState.textContent = states[data.status] || 'Conectando…';
   if (data.status === 'completed') statusLine.textContent = 'Instalação concluída. O log permanece disponível nesta página.';
-  if (data.status === 'failed') statusLine.textContent = 'A instalação encontrou um erro. Consulte o log acima.';
+  if (data.status === 'completed') saveButton.textContent = 'Instalação concluída';
+  if (data.status === 'failed') {
+    statusLine.textContent = 'A instalação encontrou um erro. Consulte o log acima.';
+    saveButton.textContent = 'Instalação finalizada com erro';
+  }
+  if (data.status === 'cancelled') saveButton.textContent = 'Instalação cancelada';
 }
 
 async function pollProgress() {
