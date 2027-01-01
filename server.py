@@ -11,6 +11,7 @@ DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
 SELECTION_FILE = DATA_DIR / "selections.json"
 LOG_FILE = DATA_DIR / "install.log"
 STATUS_FILE = DATA_DIR / "install.status"
+PROGRESS_FILE = DATA_DIR / "install.progress"
 ALLOWED_IDS = {
     "upgrade.refresh",
     "upgrade.apply",
@@ -67,6 +68,12 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 status = "waiting"
             try:
+                raw_progress = PROGRESS_FILE.read_text(encoding="utf-8").strip()
+                percent_text, label = raw_progress.split("|", 1)
+                percent = max(0, min(100, int(percent_text)))
+            except (OSError, ValueError):
+                percent, label = 0, "Aguardando confirmação"
+            try:
                 with LOG_FILE.open("rb") as log_file:
                     total = log_file.seek(0, os.SEEK_END)
                     if offset > total:
@@ -78,6 +85,8 @@ class Handler(BaseHTTPRequestHandler):
                 total, next_offset, chunk = 0, 0, ""
             body = json.dumps({
                 "status": status,
+                "percent": percent,
+                "label": label,
                 "chunk": chunk,
                 "offset": next_offset,
                 "total": total,

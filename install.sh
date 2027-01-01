@@ -10,12 +10,14 @@ STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/linuxmint-postinstall"
 SELECTION_FILE="$STATE_DIR/selections.json"
 LOG_FILE="$STATE_DIR/install.log"
 STATUS_FILE="$STATE_DIR/install.status"
+PROGRESS_FILE="$STATE_DIR/install.progress"
 AUTH_FILE=''
 KEEP_APP=0
 APP_STARTED=0
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'Erro: %s\n' "$*" >&2; exit 1; }
+set_progress() { printf '%s|%s\n' "$1" "$2" > "$PROGRESS_FILE"; }
 
 [[ -r /etc/os-release ]] || die 'nao consegui identificar a distribuicao.'
 # shellcheck disable=SC1091
@@ -43,6 +45,7 @@ mkdir -p "$STATE_DIR"
 chmod 700 "$STATE_DIR"
 rm -f "$SELECTION_FILE" "$LOG_FILE"
 printf 'waiting\n' > "$STATUS_FILE"
+set_progress 0 'Aguardando confirmação'
 exec > >(tee -a "$LOG_FILE") 2>&1
 
 cleanup() {
@@ -96,6 +99,7 @@ while [[ ! -s "$SELECTION_FILE" ]]; do
   sleep 1
 done
 printf 'running\n' > "$STATUS_FILE"
+set_progress 5 'Validando a seleção'
 log 'Confirmacao recebida pela interface. Iniciando as tarefas selecionadas.'
 
 selection_text="$(python3 - "$SELECTION_FILE" <<'PY'
@@ -130,6 +134,7 @@ fi
 if ((${#selections[@]} == 0)); then
   log 'Nenhuma tarefa foi selecionada; saindo sem alterar pacotes.'
   printf 'completed\n' > "$STATUS_FILE"
+  set_progress 100 'Concluído sem alterações'
   KEEP_APP=1
   exit 0
 fi
@@ -221,24 +226,29 @@ for selection in "${selections[@]}"; do
 done
 
 if ((${#apt_packages[@]} > 0)) || has_selection upgrade.refresh || has_selection upgrade.apply; then
+  set_progress 12 'Atualizando índices do APT'
   log 'Atualizando indices do APT.'
   sudo apt-get update
 fi
 if ((${#apt_packages[@]} > 0)); then
+  set_progress 42 'Instalando pacotes selecionados'
   log 'Instalando pacotes selecionados.'
   sudo apt-get install -y "${apt_packages[@]}"
 fi
 if has_selection upgrade.apply; then
+  set_progress 64 'Aplicando atualizações do sistema'
   log 'Aplicando atualizacoes disponiveis.'
   sudo apt-get upgrade -y
 fi
 
 if has_selection flatpak.flathub; then
+  set_progress 72 'Configurando Flathub'
   log 'Adicionando Flathub no escopo do usuario.'
   flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 fi
 
 if has_selection zsh.oh-my-zsh; then
+  set_progress 78 'Configurando Oh My Zsh'
   log 'Configurando Oh My Zsh.'
   if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
     GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone --depth=1 https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh"
@@ -253,17 +263,20 @@ if has_selection zsh.oh-my-zsh; then
   fi
 fi
 if has_selection zsh.default-shell; then
+  set_progress 82 'Definindo Zsh como shell padrão'
   zsh_path="$(command -v zsh)"
   chsh -s "$zsh_path" || printf 'Zsh foi instalado; nao consegui alterar o shell padrao. Rode: chsh -s %s\n' "$zsh_path"
   printf 'Zsh sera usado como shell padrao no proximo login.\n'
 fi
 
 if has_selection ssh-server.enable; then
+  set_progress 86 'Habilitando o servidor SSH'
   log 'Habilitando o servidor OpenSSH para iniciar junto com o sistema.'
   sudo systemctl enable --now ssh
 fi
 
 if has_selection tray.enable; then
+  set_progress 90 'Configurando ícones de bandeja'
   if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] && command -v gnome-extensions >/dev/null; then
     gnome-extensions enable ubuntu-appindicators@ubuntu.com || printf 'Pacote instalado. Se a extensao ainda nao aparecer, encerre e reabra a sessao GNOME e habilite ubuntu-appindicators@ubuntu.com.\n'
   else
@@ -272,6 +285,7 @@ if has_selection tray.enable; then
 fi
 
 if has_selection gnome.xorg; then
+  set_progress 94 'Configurando GNOME on Xorg'
   [[ -f /usr/share/xsessions/gnome-xorg.desktop ]] || die 'a sessao GNOME on Xorg nao apareceu em /usr/share/xsessions/gnome-xorg.desktop.'
   login_user="$(id -un)"
   sudo python3 - "$login_user" <<'PY'
@@ -331,5 +345,6 @@ PY
 fi
 
 log 'Concluido.'
+set_progress 100 'Instalação concluída'
 printf 'completed\n' > "$STATUS_FILE"
 KEEP_APP=1
