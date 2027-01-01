@@ -18,7 +18,8 @@ O script aceita Linux Mint em `x86_64` ou `aarch64`. A interface fica em `http:/
 - **Python `http.server`** atende a página e recebe apenas os identificadores das opções predefinidas.
 - A página inicia com as subopções marcadas, oferece marcar todas, desmarcar todas, inverter a seleção, expandir todos os detalhes e recolhê-los. O checkbox do card alterna todas as subopções daquele grupo.
 - O container não recebe o socket do Podman, não executa comandos de instalação e não tem acesso à rede do host além da porta local publicada.
-- O script solicita a senha do `sudo` uma vez no início e renova a autenticação enquanto a interface estiver aberta. As tarefas administrativas usam essa sessão; configurações do usuário continuam no escopo do usuário conectado.
+- O script solicita a senha do `sudo` uma vez no início e inicia um executor persistente como root no host. Esse processo espera a confirmação da página e executa as tarefas administrativas sem depender do prazo do cache `sudo`.
+- O executor valida os identificadores permitidos. Configurações de perfil, como Flathub, Oh My Zsh e extensão GNOME, são aplicadas no usuário que iniciou o instalador.
 - A página mostra a revisão da seleção antes de iniciar, uma barra com o andamento por etapas e a saída do instalador em tempo real. O terminal também continua exibindo a saída.
 - O container permanece disponível ao fim para manter o resultado e o log acessíveis na página. Ao executar o script de novo, a instância anterior é substituída. A imagem fica no armazenamento local do Podman; remova com `podman rmi localhost/linuxmint-postinstall:local`.
 
