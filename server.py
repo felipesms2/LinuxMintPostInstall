@@ -4,6 +4,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import time
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
@@ -12,6 +13,9 @@ SELECTION_FILE = DATA_DIR / "selections.json"
 LOG_FILE = DATA_DIR / "install.log"
 STATUS_FILE = DATA_DIR / "install.status"
 PROGRESS_FILE = DATA_DIR / "install.progress"
+ACTIVE_FILE = DATA_DIR / "install.active"
+BATCH_FILE = DATA_DIR / "install.batch"
+CURRENT_BATCH_FILE = DATA_DIR / "install.current-batch"
 ALLOWED_IDS = {
     "upgrade.refresh",
     "upgrade.apply",
@@ -83,6 +87,16 @@ class Handler(BaseHTTPRequestHandler):
                     next_offset = log_file.tell()
             except OSError:
                 total, next_offset, chunk = 0, 0, ""
+            try:
+                active = json.loads(ACTIVE_FILE.read_text(encoding="utf-8"))
+                if not isinstance(active, list):
+                    active = []
+            except (OSError, json.JSONDecodeError):
+                active = []
+            try:
+                batch_id = CURRENT_BATCH_FILE.read_text(encoding="utf-8").strip()
+            except OSError:
+                batch_id = ""
             body = json.dumps({
                 "status": status,
                 "percent": percent,
@@ -90,6 +104,8 @@ class Handler(BaseHTTPRequestHandler):
                 "chunk": chunk,
                 "offset": next_offset,
                 "total": total,
+                "active": active,
+                "batch_id": batch_id,
             }).encode()
             self.reply(200, body, "application/json")
             return
@@ -119,10 +135,30 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, b"Selecao invalida", "text/plain; charset=utf-8")
             return
         DATA_DIR.mkdir(parents=True, exist_ok=True)
+        try:
+            active = json.loads(ACTIVE_FILE.read_text(encoding="utf-8"))
+            if active:
+                self.reply(409, b'{"error":"batch_running"}', "application/json")
+                return
+        except (OSError, json.JSONDecodeError):
+            pass
+        try:
+            status = STATUS_FILE.read_text(encoding="utf-8").strip()
+        except OSError:
+            status = "waiting"
+        if status in {"queued", "running"}:
+            self.reply(409, b'{"error":"batch_running"}', "application/json")
+            return
+        request_id = str(time.time_ns())
         temp = SELECTION_FILE.with_suffix(".tmp")
         temp.write_text(json.dumps({"selected": sorted(set(selected))}) + "\n")
         temp.replace(SELECTION_FILE)
-        self.reply(200, b'{"saved":true}', "application/json")
+        STATUS_FILE.write_text("queued\n", encoding="utf-8")
+        PROGRESS_FILE.write_text("0|Aguardando o executor iniciar o lote\n", encoding="utf-8")
+        batch_temp = BATCH_FILE.with_suffix(".tmp")
+        batch_temp.write_text(json.dumps({"request_id": request_id}) + "\n")
+        batch_temp.replace(BATCH_FILE)
+        self.reply(200, json.dumps({"saved": True, "request_id": request_id}).encode(), "application/json")
 
     def log_message(self, fmt, *args):
         # Keep requests local and quiet; do not log UI activity.

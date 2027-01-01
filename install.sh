@@ -42,7 +42,7 @@ command -v xdg-open >/dev/null || die 'xdg-open nao foi encontrado; instale xdg-
 
 mkdir -p "$STATE_DIR"
 chmod 700 "$STATE_DIR"
-rm -f "$SELECTION_FILE" "$LOG_FILE" "$CANCEL_FILE"
+rm -f "$SELECTION_FILE" "$LOG_FILE" "$CANCEL_FILE" "$STATE_DIR/install.batch" "$STATE_DIR/install.current-batch" "$STATE_DIR/install.active"
 printf 'waiting\n' > "$STATUS_FILE"
 printf '0|Aguardando confirmação\n' > "$PROGRESS_FILE"
 exec > >(tee -a "$LOG_FILE") 2>&1
@@ -50,7 +50,7 @@ exec > >(tee -a "$LOG_FILE") 2>&1
 cleanup() {
   local exit_code=$? status=''
   [[ ! -f "$STATUS_FILE" ]] || status="$(<"$STATUS_FILE")"
-  if [[ -n "$ROOT_AGENT_PID" ]] && [[ "$status" != completed && "$status" != failed && "$status" != cancelled ]]; then
+  if [[ -n "$ROOT_AGENT_PID" ]] && kill -0 "$ROOT_AGENT_PID" 2>/dev/null && [[ "$status" != cancelled ]]; then
     : > "$CANCEL_FILE"
   fi
   if ((APP_STARTED)) && { ((exit_code != 0)) || [[ "$status" == cancelled || "$status" == failed ]]; }; then
@@ -69,6 +69,7 @@ trap 'printf "cancelled\n" > "$STATUS_FILE"; : > "$CANCEL_FILE"; exit 143' TERM
 log 'Iniciando o executor privilegiado como root.'
 ROOT_AGENT_DIR="$(sudo -n mktemp -d /run/linuxmint-postinstall.XXXXXX)"
 sudo -n install -o root -g root -m 700 "$PROJECT_DIR/install-root.sh" "$ROOT_AGENT_DIR/install-root.sh"
+sudo -n install -o root -g root -m 700 "$PROJECT_DIR/install-batch-root.sh" "$ROOT_AGENT_DIR/install-batch-root.sh"
 sudo -n bash "$ROOT_AGENT_DIR/install-root.sh" \
   "$STATE_DIR" \
   "$USER" \
@@ -108,22 +109,13 @@ if [[ "${MINTPOSTINSTALL_OPEN_BROWSER:-1}" == 1 ]]; then
   xdg-open "http://127.0.0.1:$PORT" >/dev/null 2>&1 || true
 fi
 printf 'A interface abriu no navegador. Revise as tarefas e confirme na propria pagina.\n'
-printf 'O executor privilegiado aguarda a confirmacao; pressione Ctrl+C para cancelar enquanto aguarda.\n'
+printf 'O executor privilegiado aguarda selecoes; pressione Ctrl+C para encerrar.\n'
 while :; do
   status="$(<"$STATUS_FILE")"
   case "$status" in
-    completed)
-      KEEP_APP=1
-      log 'Instalacao concluida. O app continua aberto para manter o log disponivel.'
-      break
-      ;;
-    failed)
-      KEEP_APP=1
-      die 'o executor encontrou um erro; consulte o log no navegador.'
-      ;;
     cancelled)
       KEEP_APP=1
-      log 'Instalacao cancelada.'
+      log 'Instalador cancelado.'
       break
       ;;
   esac

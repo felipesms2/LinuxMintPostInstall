@@ -253,10 +253,19 @@ const taskCards = [...form.querySelectorAll('.option')];
 const suboptions = [...form.querySelectorAll('.suboption')];
 let logOffset = 0;
 let progressTimer = null;
+let activeIds = new Set();
+let submittedBatchId = '';
 
-function lockSelection(label = 'Instalação em andamento') {
-  form.querySelectorAll('input, button').forEach(control => { control.disabled = true; });
-  saveButton.textContent = label;
+function applyActiveLocks() {
+  suboptions.forEach(box => { box.disabled = activeIds.has(box.value); });
+  taskCards.forEach(card => {
+    const children = [...card.querySelectorAll('.suboption')];
+    card.querySelector('.task-toggle').disabled = children.length > 0 && children.every(box => box.disabled);
+  });
+  form.querySelectorAll('[data-action]').forEach(button => { button.disabled = activeIds.size > 0; });
+  const busy = ['queued', 'running'].includes(window.currentInstallStatus);
+  saveButton.disabled = busy;
+  saveButton.textContent = busy ? 'Lote em andamento…' : 'Revisar seleção';
 }
 
 function syncTask(card) {
@@ -267,7 +276,7 @@ function syncTask(card) {
   parent.indeterminate = checked > 0 && checked < children.length;
 }
 function syncAllTasks() { taskCards.forEach(syncTask); }
-function setCard(card, checked) { card.querySelectorAll('.suboption').forEach(box => { box.checked = checked; }); syncTask(card); }
+function setCard(card, checked) { card.querySelectorAll('.suboption').forEach(box => { if (!box.disabled) box.checked = checked; }); syncTask(card); }
 
 taskCards.forEach(card => {
   card.querySelector('.task-toggle').addEventListener('change', event => setCard(card, event.target.checked));
@@ -277,20 +286,19 @@ taskCards.forEach(card => {
 fetch('/api/status').then(r => r.json()).then(async data => {
   suboptions.forEach(box => { box.checked = data.saved ? data.selected.includes(box.value) : true; });
   syncAllTasks();
-  if (data.saved) {
-    const progress = await fetch('/api/progress').then(r => r.json()).catch(() => null);
-    if (progress) {
-      progressPanel.hidden = false;
-      lockSelection(progress.status === 'completed' ? 'Instalação concluída' : 'Instalação em andamento');
-      updateProgress(progress);
-      pollProgress();
-    }
+  const progress = await fetch('/api/progress').then(r => r.json()).catch(() => null);
+  if (progress && data.saved) {
+    progressPanel.hidden = false;
+    updateProgress(progress);
+    if (['queued', 'running'].includes(progress.status)) pollProgress();
   }
+  applyActiveLocks();
 }).catch(() => { suboptions.forEach(box => { box.checked = true; }); syncAllTasks(); });
 
 form.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
   const action = button.dataset.action;
   suboptions.forEach(box => {
+    if (box.disabled) return;
     if (action === 'all') box.checked = true;
     if (action === 'none') box.checked = false;
     if (action === 'invert') box.checked = !box.checked;
@@ -332,10 +340,14 @@ document.querySelector('#confirm-install').addEventListener('click', async () =>
       body: JSON.stringify({selected})
     });
     if (!response.ok) throw new Error('Falha ao salvar');
+    const result = await response.json();
+    submittedBatchId = result.request_id;
     submitted = true;
     confirmDialog.close();
     progressPanel.hidden = false;
-    lockSelection();
+    window.currentInstallStatus = 'queued';
+    activeIds = new Set(selected);
+    applyActiveLocks();
     statusLine.textContent = 'Confirmação recebida. A instalação vai começar.';
     progressState.textContent = 'Aguardando início…';
     progressBar.value = 0;
@@ -347,12 +359,19 @@ document.querySelector('#confirm-install').addEventListener('click', async () =>
   } catch (error) {
     statusLine.textContent = 'Não foi possível confirmar. Confira se o servidor continua aberto e tente novamente.';
   } finally {
-    saveButton.disabled = submitted;
+    if (!submitted) saveButton.disabled = false;
     document.querySelector('#confirm-install').disabled = false;
   }
 });
 
 function updateProgress(data) {
+  window.currentInstallStatus = data.status;
+  if (submittedBatchId && data.batch_id && data.batch_id !== submittedBatchId) {
+    activeIds = new Set(suboptions.filter(box => box.checked).map(box => box.value));
+  } else {
+    activeIds = new Set(data.active || []);
+  }
+  applyActiveLocks();
   if (data.chunk) {
     const follow = installLog.scrollHeight - installLog.scrollTop - installLog.clientHeight < 48;
     installLog.textContent += data.chunk;
@@ -363,18 +382,18 @@ function updateProgress(data) {
   progressPercent.textContent = `${data.percent}%`;
   progressLabel.textContent = data.label;
   const states = {
-    waiting: 'Aguardando início…',
+    waiting: 'Aguardando seleção…',
+    queued: 'Lote na fila…',
     running: 'Em andamento',
     completed: 'Concluída',
     failed: 'Falhou',
     cancelled: 'Cancelada',
   };
   progressState.textContent = states[data.status] || 'Conectando…';
-  if (data.status === 'completed') statusLine.textContent = 'Instalação concluída. O log permanece disponível nesta página.';
-  if (data.status === 'completed') saveButton.textContent = 'Instalação concluída';
+  if (data.status === 'completed') statusLine.textContent = 'Lote concluído. Você pode ajustar a seleção e iniciar outro lote.';
   if (data.status === 'failed') {
     statusLine.textContent = 'A instalação encontrou um erro. Consulte o log acima.';
-    saveButton.textContent = 'Instalação finalizada com erro';
+    saveButton.textContent = 'Revisar seleção e tentar novamente';
   }
   if (data.status === 'cancelled') saveButton.textContent = 'Instalação cancelada';
 }
@@ -386,7 +405,7 @@ async function pollProgress() {
     if (!response.ok) throw new Error('Falha ao consultar andamento');
     const data = await response.json();
     updateProgress(data);
-    if (['waiting', 'running'].includes(data.status)) progressTimer = setTimeout(pollProgress, 1000);
+    if (['waiting', 'queued', 'running'].includes(data.status)) progressTimer = setTimeout(pollProgress, 1000);
     else if (logOffset < data.total) pollProgress();
   } catch (error) {
     progressState.textContent = 'Reconectando…';

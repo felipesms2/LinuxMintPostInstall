@@ -20,7 +20,7 @@ O script aceita Linux Mint em `x86_64` ou `aarch64`. A interface fica em `http:/
 - O container não recebe o socket do Podman, não executa comandos de instalação e não tem acesso à rede do host além da porta local publicada.
 - O script solicita a senha do `sudo` uma vez no início e inicia um executor persistente como root no host. Esse processo espera a confirmação da página e executa as tarefas administrativas sem depender do prazo do cache `sudo`.
 - O executor valida os identificadores permitidos. Configurações de perfil, como Flathub, Oh My Zsh e extensão GNOME, são aplicadas no usuário que iniciou o instalador.
-- A página mostra a revisão da seleção antes de iniciar, uma barra com o andamento por etapas e a saída do instalador em tempo real. O terminal também continua exibindo a saída.
+- A página mostra a revisão da seleção antes de iniciar, uma barra com o andamento por etapas e a saída do instalador em tempo real. O terminal também continua exibindo a saída. Depois de cada lote, a seleção pode ser alterada e outra instalação pode ser confirmada sem reiniciar o app. Durante o lote, ficam bloqueados apenas os itens da etapa que ainda está em execução; os demais são liberados assim que sua etapa termina.
 - O container permanece disponível ao fim para manter o resultado e o log acessíveis na página. Ao executar o script de novo, a instância anterior é substituída. A imagem fica no armazenamento local do Podman; remova com `podman rmi localhost/linuxmint-postinstall:local`.
 
 A imagem usa Fedora Minimal 45 e instala Python dentro do container. O build usa o registro público Quay e uma configuração temporária de autenticação vazia, para não aproveitar credenciais locais antigas de Docker Hub. A interface não envia telemetria.
