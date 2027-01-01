@@ -14,6 +14,7 @@ PROGRESS_FILE="$STATE_DIR/install.progress"
 AUTH_FILE=''
 KEEP_APP=0
 APP_STARTED=0
+SUDO_KEEPALIVE_PID=''
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'Erro: %s\n' "$*" >&2; exit 1; }
@@ -34,13 +35,16 @@ case "$BIND_ADDRESS" in
   *) die 'MINTPOSTINSTALL_BIND_ADDRESS aceita apenas 127.0.0.1 ou 0.0.0.0.' ;;
 esac
 
-if ! command -v podman >/dev/null; then
-  log 'Instalando Podman pelo APT (runtime rootless, sem Docker).'
-  sudo apt-get update
-  sudo apt-get install -y podman
-fi
+log 'Autenticando sudo uma vez para as tarefas administrativas.'
+sudo -v || die 'nao foi possivel autenticar sudo.'
+sudo_keepalive() {
+  while sleep 45; do
+    sudo -n -v || exit 1
+  done
+}
+sudo_keepalive </dev/null >/dev/null 2>&1 &
+SUDO_KEEPALIVE_PID=$!
 
-command -v xdg-open >/dev/null || die 'xdg-open nao foi encontrado; instale xdg-utils e rode novamente.'
 mkdir -p "$STATE_DIR"
 chmod 700 "$STATE_DIR"
 rm -f "$SELECTION_FILE" "$LOG_FILE"
@@ -50,6 +54,10 @@ exec > >(tee -a "$LOG_FILE") 2>&1
 
 cleanup() {
   local exit_code=$? status=''
+  if [[ -n "$SUDO_KEEPALIVE_PID" ]]; then
+    kill "$SUDO_KEEPALIVE_PID" >/dev/null 2>&1 || true
+    wait "$SUDO_KEEPALIVE_PID" >/dev/null 2>&1 || true
+  fi
   [[ ! -f "$STATUS_FILE" ]] || status="$(<"$STATUS_FILE")"
   if ((exit_code != 0)) && [[ "$status" != completed && "$status" != cancelled ]]; then
     printf 'failed\n' > "$STATUS_FILE"
@@ -67,6 +75,13 @@ cleanup() {
 trap cleanup EXIT
 trap 'printf "cancelled\n" > "$STATUS_FILE"; exit 130' INT
 trap 'printf "cancelled\n" > "$STATUS_FILE"; exit 143' TERM
+
+command -v xdg-open >/dev/null || die 'xdg-open nao foi encontrado; instale xdg-utils e rode novamente.'
+if ! command -v podman >/dev/null; then
+  log 'Instalando Podman pelo APT (runtime rootless, sem Docker).'
+  sudo apt-get update
+  sudo apt-get install -y podman
+fi
 
 log 'Construindo a imagem local da interface.'
 AUTH_FILE="$(mktemp "$STATE_DIR/podman-auth.XXXXXX")"

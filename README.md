@@ -1,6 +1,6 @@
 # LinuxMintPostInstall
 
-Assistente local de pós-instalação para Linux Mint. Um script instala Podman se necessário, abre uma interface no navegador e aplica somente as tarefas selecionadas depois de uma confirmação no terminal.
+Assistente local de pós-instalação para Linux Mint. Um script autentica o `sudo` uma vez, instala Podman se necessário, abre uma interface no navegador e aplica as tarefas escolhidas após a confirmação na própria página.
 
 ## Como executar
 
@@ -18,8 +18,9 @@ O script aceita Linux Mint em `x86_64` ou `aarch64`. A interface fica em `http:/
 - **Python `http.server`** atende a página e recebe apenas os identificadores das opções predefinidas.
 - A página inicia com as subopções marcadas, oferece marcar todas, desmarcar todas, inverter a seleção, expandir todos os detalhes e recolhê-los. O checkbox do card alterna todas as subopções daquele grupo.
 - O container não recebe o socket do Podman, não executa comandos de instalação e não tem acesso à rede do host além da porta local publicada.
-- O instalador no host valida a seleção, mostra um resumo e pede confirmação antes de chamar o APT ou o Flatpak.
-- O container é removido ao sair do script. A imagem fica no armazenamento local do Podman para a próxima execução. Remova com `podman rmi localhost/linuxmint-postinstall:local`.
+- O script solicita a senha do `sudo` uma vez no início e renova a autenticação enquanto a interface estiver aberta. As tarefas administrativas usam essa sessão; configurações do usuário continuam no escopo do usuário conectado.
+- A página mostra a revisão da seleção antes de iniciar, uma barra com o andamento por etapas e a saída do instalador em tempo real. O terminal também continua exibindo a saída.
+- O container permanece disponível ao fim para manter o resultado e o log acessíveis na página. Ao executar o script de novo, a instância anterior é substituída. A imagem fica no armazenamento local do Podman; remova com `podman rmi localhost/linuxmint-postinstall:local`.
 
 A imagem usa Fedora Minimal 45 e instala Python dentro do container. O build usa o registro público Quay e uma configuração temporária de autenticação vazia, para não aproveitar credenciais locais antigas de Docker Hub. A interface não envia telemetria.
 
